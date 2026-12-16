@@ -161,6 +161,12 @@ dependencies {
     runtimeOnly fg.deobf("maven.modrinth:create:${create_version}")
     runtimeOnly fg.deobf("maven.modrinth:create-patina:${create_patina_version}")
 
+    // Jade (WAILA-style HUD): optional integration for the Advanced Honey Gathering cooldown line
+    // under TLM's "mode" line. compileOnly lets JadeCompat compile against Jade's API, runtimeOnly
+    // loads it in dev runs so the tooltip can be tested; not bundled and not a declared dependency.
+    compileOnly fg.deobf("maven.modrinth:jade:${jade_version}")
+    runtimeOnly fg.deobf("maven.modrinth:jade:${jade_version}")
+
     // Example mod dependency with JEI - using fg.deobf() ensures the dependency is remapped to your development mappings
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly fg.deobf("mezz.jei:jei-${mc_version}-common-api:${jei_version}")
@@ -200,6 +206,9 @@ tasks.named('processResources', ProcessResources).configure {
 
 // Example for how to get properties into the manifest for reading at runtime.
 tasks.named('jar', Jar).configure {
+    // Release artifact name: maidpatina-1.20.1-<mod_version>-forge.jar
+    archiveFileName = "${mod_id}-${minecraft_version}-${mod_version}-forge.jar"
+
     manifest {
         attributes(["Specification-Title"     : mod_id,
                     "Specification-Vendor"    : mod_authors,

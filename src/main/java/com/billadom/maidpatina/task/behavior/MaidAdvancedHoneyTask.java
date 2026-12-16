@@ -27,28 +27,35 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
     private static final double SEARCH_RADIUS = 20.0D;
     private static final double HEAD_ARRIVAL_DISTANCE_SQR = 1.0D * 1.0D;
     private static final double HAND_ARRIVAL_DISTANCE_SQR = 1.5D * 1.5D;
+    // A bee that hovers beside/around the maid (within 2.5 blocks of her waist) still counts
+    // as arrived: the exact target point may be unreachable for the bee's navigator.
+    private static final double ARRIVAL_FALLBACK_DISTANCE_SQR = 2.5D * 2.5D;
     private static final double COLLISION_MARGIN = 0.12D;
     private static final int POLLINATION_TICKS = 5 * 20;
     private static final int DEPOSIT_TICKS = 2 * 20;
     private static final int BEE_COOLDOWN_TICKS = 5 * 60 * 20;
+    private static final int FAILURE_COOLDOWN_TICKS = 5 * 20;
     private static final int SEARCH_INTERVAL_TICKS = 20;
     private static final int MAX_SESSION_TICKS = 60 * 20;
     private static final double BEE_SPEED = 1.0D;
 
     private static final Map<UUID, UUID> RESERVATIONS = new HashMap<>();
-    private static final Map<UUID, Long> COOLDOWNS = new HashMap<>();
+    private static final Map<UUID, Long> COOLDOWNS = new ConcurrentHashMap<>();
 
     private Bee bee;
     private Phase phase = Phase.POLLINATE;
     private int phaseTicks;
     private long nextSearchTime;
     private float interactionYaw;
+    private boolean honeyProduced;
 
     public MaidAdvancedHoneyTask() {
         super(ImmutableMap.of(), MAX_SESSION_TICKS);
@@ -82,6 +89,7 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         phase = Phase.POLLINATE;
         phaseTicks = 0;
+        honeyProduced = false;
         interactionYaw = maid.yBodyRot;
         holdMaidStill(maid);
         DisplayPosition flowerPosition = AdvancedHoneyTask.getFlowerPosition(maid).orElseThrow();
@@ -121,10 +129,7 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
         BeeTarget flowerTarget = targetFor(maid, bee, flowerPosition, interactionYaw);
         moveBeeTo(flowerTarget.navigationPoint());
         double distanceSqr = bee.getBoundingBox().getCenter().distanceToSqr(flowerTarget.interactionPoint());
-        boolean atTarget = distanceSqr <= arrivalDistanceSqr(flowerPosition);
-        if (atTarget) {
-            phaseTicks++;
-        }
+        accumulateArrival(maid, distanceSqr <= arrivalDistanceSqr(flowerPosition));
         if (phaseTicks < POLLINATION_TICKS) {
             return;
         }
@@ -141,15 +146,13 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
         BeeTarget hiveTarget = targetFor(maid, bee, hivePosition, interactionYaw);
         moveBeeTo(hiveTarget.navigationPoint());
         double distanceSqr = bee.getBoundingBox().getCenter().distanceToSqr(hiveTarget.interactionPoint());
-        boolean atTarget = distanceSqr <= arrivalDistanceSqr(hivePosition);
-        if (atTarget) {
-            phaseTicks++;
-        }
+        accumulateArrival(maid, distanceSqr <= arrivalDistanceSqr(hivePosition));
         if (phaseTicks < DEPOSIT_TICKS) {
             return;
         }
 
         if (produceHoney(level, maid)) {
+            honeyProduced = true;
             bee.dropOffNectar();
             bee.setStayOutOfHiveCountdown(40);
             COOLDOWNS.put(bee.getUUID(), gameTime + BEE_COOLDOWN_TICKS);
@@ -166,8 +169,15 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
         if (bee != null) {
             RESERVATIONS.remove(bee.getUUID(), maid.getUUID());
             bee.getNavigation().stop();
+            if (!honeyProduced && bee.isAlive() && bee.hasNectar()) {
+                // Failed session: release the bee instead of leaving it loaded with nectar
+                // (it would otherwise be blocked from pollinating and never return to a hive).
+                bee.dropOffNectar();
+                COOLDOWNS.put(bee.getUUID(), gameTime + FAILURE_COOLDOWN_TICKS);
+            }
         }
         bee = null;
+        honeyProduced = false;
         phase = Phase.POLLINATE;
         phaseTicks = 0;
     }
@@ -200,6 +210,20 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
     private void moveBeeTo(Vec3 target) {
         bee.getNavigation().moveTo(target.x, target.y, target.z, BEE_SPEED);
         bee.getLookControl().setLookAt(target.x, target.y, target.z, 30.0F, 30.0F);
+    }
+
+    private boolean nearMaid(EntityMaid maid) {
+        double distanceSqr = bee.getBoundingBox().getCenter()
+                .distanceToSqr(maid.getX(), maid.getY() + maid.getBbHeight() * 0.62D, maid.getZ());
+        return distanceSqr <= ARRIVAL_FALLBACK_DISTANCE_SQR;
+    }
+
+    private void accumulateArrival(EntityMaid maid, boolean atExactTarget) {
+        if (atExactTarget || nearMaid(maid)) {
+            phaseTicks++;
+        } else if (phaseTicks > 0) {
+            phaseTicks--;
+        }
     }
 
     private static BeeTarget targetFor(EntityMaid maid, Bee bee, DisplayPosition position, float bodyYaw) {
@@ -259,7 +283,8 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
 
     private static boolean produceHoney(ServerLevel level, EntityMaid maid) {
         IItemHandler backpack = maid.getAvailableBackpackInv();
-        ItemStack shears = findStack(backpack, stack -> stack.canPerformAction(ToolActions.SHEARS_HARVEST));
+        ItemStack shears = findStack(backpack,
+                stack -> stack.canPerformAction(ToolActions.SHEARS_HARVEST) || stack.is(Items.SHEARS));
         if (!shears.isEmpty() && canInsert(backpack, new ItemStack(Items.HONEYCOMB))) {
             ItemHandlerHelper.insertItemStacked(backpack, new ItemStack(Items.HONEYCOMB), false);
             damageShears(shears, maid);
@@ -305,6 +330,18 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
 
     private static void cleanupExpiredCooldowns(long gameTime) {
         COOLDOWNS.entrySet().removeIf(entry -> entry.getValue() <= gameTime);
+    }
+
+    /**
+     * Longest remaining cooldown among all active bees, for the optional Jade tooltip.
+     * COOLDOWNS is read from the client thread while the server thread writes it in singleplayer,
+     * hence the ConcurrentHashMap.
+     */
+    public static OptionalLong getActiveCooldownTicks(long gameTime) {
+        return COOLDOWNS.values().stream()
+                .mapToLong(readyAt -> readyAt - gameTime)
+                .filter(remaining -> remaining > 0)
+                .max();
     }
 
     private enum Phase {

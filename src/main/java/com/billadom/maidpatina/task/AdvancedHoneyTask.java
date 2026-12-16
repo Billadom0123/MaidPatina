@@ -123,7 +123,8 @@ public final class AdvancedHoneyTask implements IMaidTask {
         IItemHandler backpack = maid.getAvailableBackpackInv();
         for (int slot = 0; slot < backpack.getSlots(); slot++) {
             ItemStack stack = backpack.getStackInSlot(slot);
-            if (stack.canPerformAction(ToolActions.SHEARS_HARVEST) || stack.is(Items.GLASS_BOTTLE)) {
+            if (stack.canPerformAction(ToolActions.SHEARS_HARVEST) || stack.is(Items.SHEARS)
+                    || stack.is(Items.GLASS_BOTTLE)) {
                 return true;
             }
         }

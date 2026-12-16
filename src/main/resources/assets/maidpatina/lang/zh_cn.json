@@ -9,5 +9,7 @@
   "task.maidpatina.advanced_honey.desc": "用头饰位、主手或副手中的花朵帮助蜜蜂采蜜，再让蜜蜂向另一位置的蜂巢产蜜。",
   "task.maidpatina.advanced_honey.condition.has_hive": "头饰位、主手或副手需要蜂巢或蜂箱",
   "task.maidpatina.advanced_honey.condition.has_flower": "头饰位、主手或副手需要蜜蜂接受的花朵",
-  "task.maidpatina.advanced_honey.condition.has_harvest_tool_in_backpack": "背包需要剪刀或玻璃瓶"
+  "task.maidpatina.advanced_honey.condition.has_harvest_tool_in_backpack": "背包需要剪刀或玻璃瓶",
+  "jade.maidpatina.advanced_honey_cd": "高级采蜜冷却：%s",
+  "jade.maidpatina.advanced_honey_ready": "高级采蜜：已就绪"
 }

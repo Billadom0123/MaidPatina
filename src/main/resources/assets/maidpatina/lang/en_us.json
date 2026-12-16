@@ -9,5 +9,7 @@
   "task.maidpatina.advanced_honey.desc": "Helps a bee gather nectar from a flower in the head-display slot or either hand, then deposit it at a hive in another position.",
   "task.maidpatina.advanced_honey.condition.has_hive": "Requires a beehive or bee nest in the head-display slot or either hand",
   "task.maidpatina.advanced_honey.condition.has_flower": "Requires a bee-accepted flower in the head-display slot or either hand",
-  "task.maidpatina.advanced_honey.condition.has_harvest_tool_in_backpack": "Requires shears or a glass bottle in the backpack"
+  "task.maidpatina.advanced_honey.condition.has_harvest_tool_in_backpack": "Requires shears or a glass bottle in the backpack",
+  "jade.maidpatina.advanced_honey_cd": "Advanced Honey cooldown: %s",
+  "jade.maidpatina.advanced_honey_ready": "Advanced Honey ready"
 }
