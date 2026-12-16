@@ -22,6 +22,9 @@ run
 # Data generation working directory (see the data run config in build.gradle)
 run-data
 
+# Data generator output
+src/generated/resources
+
 # Vibe Coding
 AGENT.md
 TODO.md

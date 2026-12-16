@@ -14,8 +14,8 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.ai.behavior.BehaviorControl;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.common.ToolActions;
-import net.minecraftforge.items.IItemHandler;
+import net.neoforged.neoforge.common.ItemAbilities;
+import net.neoforged.neoforge.items.IItemHandler;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -123,7 +123,10 @@ public final class AdvancedHoneyTask implements IMaidTask {
         IItemHandler backpack = maid.getAvailableBackpackInv();
         for (int slot = 0; slot < backpack.getSlots(); slot++) {
             ItemStack stack = backpack.getStackInSlot(slot);
-            if (stack.canPerformAction(ToolActions.SHEARS_HARVEST) || stack.is(Items.GLASS_BOTTLE)) {
+            // Keep in sync with MaidAdvancedHoneyTask#produceHoney: identity check as fallback.
+            if (stack.canPerformAction(ItemAbilities.SHEARS_HARVEST)
+                    || stack.is(Items.SHEARS)
+                    || stack.is(Items.GLASS_BOTTLE)) {
                 return true;
             }
         }

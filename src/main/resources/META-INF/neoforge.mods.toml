@@ -1,0 +1,45 @@
+# MaidPatina loader metadata for NeoForge (FML javafml).
+# Values are literal (no ${} placeholders): Gradle's processResources and an IDE build that copies
+# resources verbatim into out/production/resources must both yield a valid file.
+modLoader = "javafml"
+# FML loader major used by NeoForge 1.21.1 mods is 4 (verified from TLM 1.5.4's own toml).
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "maidpatina"
+# Keep in sync with gradle.properties mod_version.
+version = "1.0.1"
+displayName = "MaidPatina"
+logoFile = "logo.png"
+authors = "Billadom"
+description = '''Adds rust removal, waxing and advanced honey gathering work modes to Touhou Little Maid. (NeoForge / MC 1.21.1)'''
+
+# Opens Bee#setHasNectar(boolean), the only access transformer this mod needs.
+[[accessTransformers]]
+file = "META-INF/accesstransformer.cfg"
+
+# Mixin config with empty arrays; kept for the packaged jar (no mixins registered today).
+[[mixins]]
+config = "maidpatina.mixins.json"
+
+[[dependencies."maidpatina"]]
+modId = "neoforge"
+mandatory = true
+versionRange = "[21,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies."maidpatina"]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.21.1,1.22)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies."maidpatina"]]
+modId = "touhou_little_maid"
+mandatory = true
+versionRange = "[1.5.3,)"
+ordering = "AFTER"
+side = "BOTH"

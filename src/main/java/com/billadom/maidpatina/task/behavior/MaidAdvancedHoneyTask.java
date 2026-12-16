@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.ai.behavior.Behavior;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -19,36 +20,49 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ToolActions;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.common.ItemAbilities;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
     private static final double SEARCH_RADIUS = 20.0D;
     private static final double HEAD_ARRIVAL_DISTANCE_SQR = 1.0D * 1.0D;
     private static final double HAND_ARRIVAL_DISTANCE_SQR = 1.5D * 1.5D;
+    // Fallback for the arrival checks: with a swarm of bees crowding the maid, the target bee is
+    // often pushed off the exact interaction point; accept hovering anywhere within this radius of
+    // the maid's waist as "in position" so pollination and harvesting can still happen.
+    private static final double ARRIVAL_FALLBACK_DISTANCE_SQR = 2.5D * 2.5D;
     private static final double COLLISION_MARGIN = 0.12D;
     private static final int POLLINATION_TICKS = 5 * 20;
     private static final int DEPOSIT_TICKS = 2 * 20;
     private static final int BEE_COOLDOWN_TICKS = 5 * 60 * 20;
+    // Short cooldown after a failed session so a persistent failure (e.g. full backpack) does not
+    // hot-loop the same bee through pollination attempts every few ticks.
+    private static final int FAILURE_COOLDOWN_TICKS = 5 * 20;
     private static final int SEARCH_INTERVAL_TICKS = 20;
     private static final int MAX_SESSION_TICKS = 60 * 20;
     private static final double BEE_SPEED = 1.0D;
 
     private static final Map<UUID, UUID> RESERVATIONS = new HashMap<>();
-    private static final Map<UUID, Long> COOLDOWNS = new HashMap<>();
+    // Concurrent because the client thread reads it (Jade tooltip) while the server thread writes
+    // it in the same JVM during singleplayer.
+    private static final Map<UUID, Long> COOLDOWNS = new ConcurrentHashMap<>();
 
     private Bee bee;
     private Phase phase = Phase.POLLINATE;
     private int phaseTicks;
     private long nextSearchTime;
     private float interactionYaw;
+    // True once this session produced honey; the failure release in stop() relies on it.
+    private boolean honeyProduced;
 
     public MaidAdvancedHoneyTask() {
         super(ImmutableMap.of(), MAX_SESSION_TICKS);
@@ -82,6 +96,7 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         phase = Phase.POLLINATE;
         phaseTicks = 0;
+        honeyProduced = false;
         interactionYaw = maid.yBodyRot;
         holdMaidStill(maid);
         DisplayPosition flowerPosition = AdvancedHoneyTask.getFlowerPosition(maid).orElseThrow();
@@ -121,10 +136,7 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
         BeeTarget flowerTarget = targetFor(maid, bee, flowerPosition, interactionYaw);
         moveBeeTo(flowerTarget.navigationPoint());
         double distanceSqr = bee.getBoundingBox().getCenter().distanceToSqr(flowerTarget.interactionPoint());
-        boolean atTarget = distanceSqr <= arrivalDistanceSqr(flowerPosition);
-        if (atTarget) {
-            phaseTicks++;
-        }
+        accumulateArrival(maid, distanceSqr <= arrivalDistanceSqr(flowerPosition));
         if (phaseTicks < POLLINATION_TICKS) {
             return;
         }
@@ -141,15 +153,13 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
         BeeTarget hiveTarget = targetFor(maid, bee, hivePosition, interactionYaw);
         moveBeeTo(hiveTarget.navigationPoint());
         double distanceSqr = bee.getBoundingBox().getCenter().distanceToSqr(hiveTarget.interactionPoint());
-        boolean atTarget = distanceSqr <= arrivalDistanceSqr(hivePosition);
-        if (atTarget) {
-            phaseTicks++;
-        }
+        accumulateArrival(maid, distanceSqr <= arrivalDistanceSqr(hivePosition));
         if (phaseTicks < DEPOSIT_TICKS) {
             return;
         }
 
         if (produceHoney(level, maid)) {
+            honeyProduced = true;
             bee.dropOffNectar();
             bee.setStayOutOfHiveCountdown(40);
             COOLDOWNS.put(bee.getUUID(), gameTime + BEE_COOLDOWN_TICKS);
@@ -166,8 +176,17 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
         if (bee != null) {
             RESERVATIONS.remove(bee.getUUID(), maid.getUUID());
             bee.getNavigation().stop();
+            // A failed session must not permanently waste the bee: it keeps nectar (and therefore
+            // stays ineligible, see isEligible) until a hive drops it off, which never happens for
+            // wild bees. Release it so the next session can reuse it; a short cooldown paces retries
+            // when the failure is persistent (e.g. a full backpack).
+            if (!honeyProduced && bee.isAlive() && bee.hasNectar()) {
+                bee.dropOffNectar();
+                COOLDOWNS.put(bee.getUUID(), gameTime + FAILURE_COOLDOWN_TICKS);
+            }
         }
         bee = null;
+        honeyProduced = false;
         phase = Phase.POLLINATE;
         phaseTicks = 0;
     }
@@ -200,6 +219,26 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
     private void moveBeeTo(Vec3 target) {
         bee.getNavigation().moveTo(target.x, target.y, target.z, BEE_SPEED);
         bee.getLookControl().setLookAt(target.x, target.y, target.z, 30.0F, 30.0F);
+    }
+
+    private boolean nearMaid(EntityMaid maid) {
+        double maidDistanceSqr = bee.getBoundingBox().getCenter().distanceToSqr(
+                maid.getX(), maid.getY() + maid.getBbHeight() * 0.62D, maid.getZ());
+        return maidDistanceSqr <= ARRIVAL_FALLBACK_DISTANCE_SQR;
+    }
+
+    /**
+     * Arrival accounting that survives a crowded scene. The bee counts as in position when it
+     * reaches the exact interaction point OR hovers anywhere near the maid's body (a swarm keeps
+     * pushing it off the exact point; a walking maid moves the point). Out-of-position ticks decay
+     * the counter instead of resetting it, but the two sources are OR-ed so they cannot cancel.
+     */
+    private void accumulateArrival(EntityMaid maid, boolean atExactTarget) {
+        if (atExactTarget || nearMaid(maid)) {
+            phaseTicks++;
+        } else if (phaseTicks > 0) {
+            phaseTicks--;
+        }
     }
 
     private static BeeTarget targetFor(EntityMaid maid, Bee bee, DisplayPosition position, float bodyYaw) {
@@ -259,7 +298,9 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
 
     private static boolean produceHoney(ServerLevel level, EntityMaid maid) {
         IItemHandler backpack = maid.getAvailableBackpackInv();
-        ItemStack shears = findStack(backpack, stack -> stack.canPerformAction(ToolActions.SHEARS_HARVEST));
+        // Item identity check as a fallback: keep working even if some shears do not report the
+        // SHEARS_HARVEST ability (modded or tagged stacks).
+        ItemStack shears = findStack(backpack, stack -> stack.canPerformAction(ItemAbilities.SHEARS_HARVEST) || stack.is(Items.SHEARS));
         if (!shears.isEmpty() && canInsert(backpack, new ItemStack(Items.HONEYCOMB))) {
             ItemHandlerHelper.insertItemStacked(backpack, new ItemStack(Items.HONEYCOMB), false);
             damageShears(shears, maid);
@@ -292,8 +333,10 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
     }
 
     private static void damageShears(ItemStack shears, EntityMaid maid) {
-        if (shears.isDamageableItem() && shears.hurt(1, maid.getRandom(), null)) {
-            shears.shrink(1);
+        // 1.21.1 removed ItemStack#hurt(RandomSource, @Nullable ServerPlayer); hurtAndBreak does the
+        // durability math and shrinks the broken item itself (ItemStack#hurtAndBreak, 2026-12-15).
+        if (shears.isDamageableItem()) {
+            shears.hurtAndBreak(1, maid, EquipmentSlot.MAINHAND);
         }
     }
 
@@ -305,6 +348,17 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
 
     private static void cleanupExpiredCooldowns(long gameTime) {
         COOLDOWNS.entrySet().removeIf(entry -> entry.getValue() <= gameTime);
+    }
+
+    /**
+     * Remaining ticks of the longest active bee cooldown (the most recent harvest), for the Jade
+     * tooltip. Empty when every harvested bee is ready again. Safe to call from the client thread.
+     */
+    public static OptionalLong getActiveCooldownTicks(long gameTime) {
+        return COOLDOWNS.values().stream()
+                .mapToLong(readyAt -> readyAt - gameTime)
+                .filter(remaining -> remaining > 0)
+                .max();
     }
 
     private enum Phase {

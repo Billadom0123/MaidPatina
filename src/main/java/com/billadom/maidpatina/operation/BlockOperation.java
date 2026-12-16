@@ -8,17 +8,17 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.HoneycombItem;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LevelEvent;
-import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.ToolActions;
-import net.minecraftforge.items.IItemHandler;
+import net.neoforged.neoforge.common.DataMapHooks;
+import net.neoforged.neoforge.common.ItemAbilities;
+import net.neoforged.neoforge.items.IItemHandler;
 
 import java.util.Optional;
 
@@ -26,18 +26,22 @@ public enum BlockOperation {
     RUST_REMOVAL {
         @Override
         public boolean isTool(ItemStack stack) {
-            return stack.is(ModTags.RUST_REMOVAL_TOOLS) || stack.canPerformAction(ToolActions.AXE_SCRAPE);
+            return stack.is(ModTags.RUST_REMOVAL_TOOLS) || stack.canPerformAction(ItemAbilities.AXE_SCRAPE);
         }
 
         @Override
         public Optional<BlockState> result(BlockState state) {
-            // verified: Minecraft 1.20.1 WeatheringCopper#getPrevious(BlockState), 2026-08-03
-            // The lookup uses the static NEXT_BY_BLOCK/PREVIOUS_BY_BLOCK pair. Create replaces
-            // the memoized delegate at construction time (CopperRegistries#inject) and Create:
-            // Patina registers every weathered machine family into it via CopperRegistries
-            // #addWeathering, so its blocks (fluid pipes, tanks, valve handles, ...) resolve here too.
-            // verified: create-1.20.1-6.0.8-291 CopperRegistries, create-patina-1.1.2-forge PatinaSetBuilder, 2026-09-23
-            return WeatheringCopper.getPrevious(state);
+            // NeoForge 1.21.1 removed Create's vanilla-table injection: CopperRegistries is now a
+            // private HashBiMap and Create 6.0.10 ships its copper as NeoForge data maps
+            // (data/neoforge/data_maps/block/oxidizables.json), as does Create: Patina 1.1.2 for
+            // its machine families. DataMapHooks#getPreviousOxidizedStage reads the inverse of that
+            // data map and falls back to the vanilla WeatheringCopper table, so vanilla, Create and
+            // Create: Patina blocks all resolve here.
+            // verified: neoforge-21.1.228 DataMapHooks#getPreviousOxidizedStage, create-1.21.1-6.0.10
+            // CopperRegistries/CreateDatamapProvider + oxidizables.json, create-patina-1.21.1-1.1.2
+            // oxidizables.json, 2026-12-15
+            return Optional.ofNullable(DataMapHooks.getPreviousOxidizedStage(state.getBlock()))
+                    .map(block -> block.withPropertiesOf(state));
         }
 
         @Override
@@ -54,12 +58,13 @@ public enum BlockOperation {
 
         @Override
         public Optional<BlockState> result(BlockState state) {
-            // Create 1.20.1 injects its copper blocks into this vanilla map during common setup.
-            // verified: Create foundation/block/CopperRegistries#inject, local 1.20.1 source, 2026-08-03
-            // Create: Patina feeds the waxed/unwaxed pairs of every machine family through the
-            // same CopperRegistries#addWaxable hook, so its blocks resolve here too.
-            // verified: create-patina-1.1.2-forge PatinaSetBuilder, 2026-09-23
-            return Optional.ofNullable(HoneycombItem.WAXABLES.get().get(state.getBlock()))
+            // NeoForge 1.21.1: waxing targets come from the WAXABLES data map, and the
+            // NeoForge-patched HoneycombItem#getWaxed resolves through exactly this hook, so the
+            // maid and the player share the same target set. Create 6.0.10 and Create: Patina 1.1.2
+            // both ship data/neoforge/data_maps/block/waxables.json covering their copper families.
+            // verified: neoforge-21.1.228 DataMapHooks#getBlockWaxed + patched HoneycombItem,
+            // create-1.21.1-6.0.10 + create-patina-1.21.1-1.1.2 waxables.json, 2026-12-15
+            return Optional.ofNullable(DataMapHooks.getBlockWaxed(state.getBlock()))
                     .map(block -> block.withPropertiesOf(state));
         }
 
@@ -101,7 +106,7 @@ public enum BlockOperation {
         // Create: Patina converts the whole fluid tank when its tool-weathering config is enabled,
         // otherwise it still swaps the single tank block while preserving the block entity, matching
         // what its AxeItem/HoneycombItem/SandPaperItem mixins do for players.
-        // verified: create-patina-1.1.2-forge OxidizeUtil#applyToolWeathering, PatinaConfig, 2026-09-23
+        // verified: create-patina-1.21.1-1.1.2 OxidizeUtil#applyToolWeathering, PatinaConfig, 2026-12-15
         if (CreatePatinaCompat.isFluidTank(level.getBlockEntity(pos))
                 && CreatePatinaCompat.applyToolWeathering(oldState, newState.get(), level, pos,
                 CreatePatinaCompat.isWholeTankToolWeatheringEnabled())) {
@@ -114,9 +119,9 @@ public enum BlockOperation {
         // Create: Patina reuses the original block entity class under a different registered type,
         // so swapping the state can rebuild an empty block entity. Save the data first and restore
         // it below, mirroring OxidizeUtil#restoreOriginalBlockEntity.
-        // verified: create-patina-1.1.2-forge OxidizeUtil, 2026-09-23
+        // verified: create-patina-1.21.1-1.1.2 OxidizeUtil, 2026-12-15
         BlockEntity oldEntity = level.getBlockEntity(pos);
-        CompoundTag savedEntity = oldEntity != null ? oldEntity.saveWithFullMetadata() : null;
+        CompoundTag savedEntity = oldEntity != null ? oldEntity.saveWithFullMetadata(level.registryAccess()) : null;
 
         if (!level.setBlock(pos, newState.get(), Block.UPDATE_ALL_IMMEDIATE)) {
             return false;
@@ -127,7 +132,7 @@ public enum BlockOperation {
             // Vanilla keeps the same instance when the new state accepts the old type; only reload
             // when the state swap created a different block entity of the same class.
             if (newEntity != null && newEntity != oldEntity && newEntity.getClass() == oldEntity.getClass()) {
-                newEntity.load(savedEntity);
+                newEntity.loadWithComponents(savedEntity, level.registryAccess());
                 newEntity.setChanged();
             }
         }
@@ -140,7 +145,9 @@ public enum BlockOperation {
 
     private static void consume(ItemStack stack, EntityMaid maid) {
         if (stack.isDamageableItem()) {
-            stack.hurtAndBreak(1, maid, entity -> entity.broadcastBreakEvent(InteractionHand.MAIN_HAND));
+            // 1.21.1 dropped the Consumer<LivingEntity> overload; the EquipmentSlot overload
+            // broadcasts the break event itself.
+            stack.hurtAndBreak(1, maid, EquipmentSlot.MAINHAND);
         } else {
             stack.shrink(1);
         }

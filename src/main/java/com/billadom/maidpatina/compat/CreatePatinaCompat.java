@@ -10,6 +10,10 @@ import java.lang.reflect.Method;
 /**
  * Optional bridge to Create: Patina tool weathering, resolved by class name so this mod
  * compiles and runs without Create or Create: Patina installed.
+ * verified: create-patina-1.21.1-1.1.2 keeps OxidizeUtil#applyToolWeathering's exact signature
+ * and PatinaConfig.CONFIG#WEATHER_WHOLE_FLUID_TANK_WITH_TOOLS; FluidTankBlockEntity's package is
+ * unchanged in create-1.21.1-6.0.10, so this bridge needed no code change on the 1.21.1 branch.
+ * 2026-12-15
  */
 public final class CreatePatinaCompat {
     private static final String OXIDIZE_UTIL_CLASS = "io.github.mechtasnezhevna.createpatina.util.OxidizeUtil";
