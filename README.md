@@ -55,7 +55,7 @@ The work cycle:
 1. **Reserve a bee** - the closest eligible bee within 20 blocks. A bee is eligible when it is an adult, alive, not angry, has no stinger, has no target, carries no nectar, accepts the held flower (`Bee#isFood`), and is not reserved by another maid. A reservation lasts 5 seconds if the maid stalls, and one session is capped at 60 seconds.
 2. **Pollination (5 s)** - the maid turns to a fixed yaw while luring the bee onto the flower position: on top of her head for the head slot, or beside the matching hand otherwise. Once the bee has held position for 5 seconds, the maid marks it as nectar-bearing.
 3. **Deposit (2 s)** - the maid lures the bee onto the hive position the same way and holds for 2 seconds. She then stores **1 honeycomb** (shears take 1 durability) or **1 honey bottle** (spends one glass bottle) in her backpack, plays the vanilla harvest sound, and the bee gives up its nectar.
-4. **Cooldown** - that bee cannot be used again for 5 minutes. If the backpack is full or the harvest tool is gone, no honey is produced and the maid simply starts over. If Jade is installed, the maid's Jade tooltip shows the remaining cooldown directly below the task line.
+4. **Cooldown** - that bee cannot be used again for 5 minutes by default. The cooldown is configurable in minutes (decimals allowed) under the MaidPatina category of Touhou Little Maid's config screen (requires Cloth Config). If the backpack is full or the harvest tool is gone, no honey is produced and the maid simply starts over. If Jade is installed, the maid's Jade tooltip shows the remaining cooldown directly below the task line.
 
 ### Cooperative rust removal + waxing
 

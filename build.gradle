@@ -167,6 +167,12 @@ dependencies {
     compileOnly fg.deobf("maven.modrinth:jade:${jade_version}")
     runtimeOnly fg.deobf("maven.modrinth:jade:${jade_version}")
 
+    // Cloth Config: optional. compileOnly lets ClothConfigCompat compile against its API and TLM's
+    // AddClothConfigEvent; runtimeOnly loads it in dev runs so TLM's config screen (and our category)
+    // can be tested. Not bundled and not a declared dependency.
+    compileOnly fg.deobf("maven.modrinth:cloth-config:${cloth_config_version}")
+    runtimeOnly fg.deobf("maven.modrinth:cloth-config:${cloth_config_version}")
+
     // Example mod dependency with JEI - using fg.deobf() ensures the dependency is remapped to your development mappings
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly fg.deobf("mezz.jei:jei-${mc_version}-common-api:${jei_version}")

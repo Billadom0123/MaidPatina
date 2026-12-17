@@ -11,5 +11,8 @@
   "task.maidpatina.advanced_honey.condition.has_flower": "Requires a bee-accepted flower in the head-display slot or either hand",
   "task.maidpatina.advanced_honey.condition.has_harvest_tool_in_backpack": "Requires shears or a glass bottle in the backpack",
   "jade.maidpatina.advanced_honey_cd": "Advanced Honey cooldown: %s",
-  "jade.maidpatina.advanced_honey_ready": "Advanced Honey ready"
+  "jade.maidpatina.advanced_honey_ready": "Advanced Honey ready",
+  "config.maidpatina.title": "TLM: Patina",
+  "config.maidpatina.advanced_honey_cooldown": "Advanced Honey cooldown (minutes)",
+  "config.maidpatina.advanced_honey_cooldown.tooltip": "How long a bee stays unavailable to Advanced Honey Gathering after producing honey. Unit: minutes, decimals allowed (0.5 = 30 seconds); 0 disables the cooldown."
 }

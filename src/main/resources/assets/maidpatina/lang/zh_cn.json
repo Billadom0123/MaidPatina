@@ -11,5 +11,8 @@
   "task.maidpatina.advanced_honey.condition.has_flower": "头饰位、主手或副手需要蜜蜂接受的花朵",
   "task.maidpatina.advanced_honey.condition.has_harvest_tool_in_backpack": "背包需要剪刀或玻璃瓶",
   "jade.maidpatina.advanced_honey_cd": "高级采蜜冷却：%s",
-  "jade.maidpatina.advanced_honey_ready": "高级采蜜：已就绪"
+  "jade.maidpatina.advanced_honey_ready": "高级采蜜：已就绪",
+  "config.maidpatina.title": "车万女仆：铜染光阴",
+  "config.maidpatina.advanced_honey_cooldown": "高级采蜜冷却（分钟）",
+  "config.maidpatina.advanced_honey_cooldown.tooltip": "蜜蜂产出蜂蜜后，多久才能再次被高级采蜜使用。单位：分钟，支持小数（0.5 = 30 秒）；设为 0 则不冷却。"
 }
