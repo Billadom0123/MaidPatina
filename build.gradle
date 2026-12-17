@@ -93,6 +93,12 @@ dependencies {
     // compile against its API. It is NOT packaged and NOT a declared dependency; JadeCompat is
     // only loaded (from MaidPatina's constructor) when Jade is present at runtime.
     implementation "maven.modrinth:jade:${jade_version}"
+
+    // Cloth Config: implementation so the optional ClothConfigCompat (category in TLM's config
+    // screen) can compile against its API and TLM's AddClothConfigEvent. It is NOT packaged and NOT
+    // a declared dependency; ClothConfigCompat is only loaded on the client when Cloth Config is
+    // present at runtime.
+    implementation "maven.modrinth:cloth-config:${cloth_config_version}"
 }
 
 // No ${} property expansion is needed: neoforge.mods.toml uses literal values so the file is
@@ -100,6 +106,9 @@ dependencies {
 
 // Example for how to get properties into the manifest for reading at runtime.
 tasks.named('jar', Jar).configure {
+    // Release artifact name: maidpatina-1.21.1-<mod_version>-neoforge.jar
+    archiveFileName = "${mod_id}-${minecraft_version}-${mod_version}-neoforge.jar"
+
     manifest {
         attributes(["Specification-Title"     : mod_id,
                     "Specification-Vendor"    : mod_authors,

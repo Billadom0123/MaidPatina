@@ -1,5 +1,6 @@
 package com.billadom.maidpatina.task.behavior;
 
+import com.billadom.maidpatina.config.MaidPatinaConfig;
 import com.billadom.maidpatina.task.AdvancedHoneyTask;
 import com.billadom.maidpatina.task.AdvancedHoneyTask.DisplayPosition;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
@@ -43,7 +44,6 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
     private static final double COLLISION_MARGIN = 0.12D;
     private static final int POLLINATION_TICKS = 5 * 20;
     private static final int DEPOSIT_TICKS = 2 * 20;
-    private static final int BEE_COOLDOWN_TICKS = 5 * 60 * 20;
     // Short cooldown after a failed session so a persistent failure (e.g. full backpack) does not
     // hot-loop the same bee through pollination attempts every few ticks.
     private static final int FAILURE_COOLDOWN_TICKS = 5 * 20;
@@ -162,7 +162,7 @@ public final class MaidAdvancedHoneyTask extends Behavior<EntityMaid> {
             honeyProduced = true;
             bee.dropOffNectar();
             bee.setStayOutOfHiveCountdown(40);
-            COOLDOWNS.put(bee.getUUID(), gameTime + BEE_COOLDOWN_TICKS);
+            COOLDOWNS.put(bee.getUUID(), gameTime + MaidPatinaConfig.advancedHoneyCooldownTicks());
             maid.swing(animationHand(hivePosition));
             // TODO: Replace this placeholder with a dedicated thanks-to-the-bee voice/action.
             maid.playSound(InitSounds.MAID_ITEM_GET.get(), 1.0F, 1.0F);
